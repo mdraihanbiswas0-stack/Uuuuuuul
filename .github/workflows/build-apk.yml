@@ -1,0 +1,434 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  ফ্লো-বক্স (জোনাকি) — জিপ থেকে নিজে-নিজে APK বানানোর GitHub Actions ওয়ার্কফ্লো ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# ■ ব্যবহার (মাত্র ৩ ধাপ)
+#   ১) এই ফাইলটি রিপোজিটরিতে  .github/workflows/build-apk.yml  নামে রাখুন।
+#   ২) প্রজেক্টের জিপ ফাইলটি (যেমন calcu-flow-fixed63.zip) রিপোজিটরির মূল ফোল্ডারে আপলোড (commit) করুন।
+#      (GitHub ওয়েবসাইটে Add file → Upload files দিয়ে; ওয়েব-আপলোডের সীমা ২৫ MB)
+#   ৩) বাকি সব GitHub নিজেই করবে: জিপ খুলবে → ফাইল যেখানে যেটা দরকার সাজাবে → আইকন/উইজেট/অনুমতি বসাবে
+#      → যাচাই করবে → সাইন-করা APK বানাবে।  APK পাবেন:  Actions → রান → Artifacts   অথবা   Releases পেজে।
+#
+# ■ নতুন আপডেট এলে কী হয় (নতুন জিপ আপলোড করলেই)
+#   • রিপোজিটরিতে একাধিক জিপ থাকলে পুরোনো থেকে নতুন ক্রমে (commit-সময় ধরে) সবগুলো পড়া হয়।
+#   • জিপের ভেতরের ZIP-INFO.json-এ  "mode": "full"  থাকলে সেটি সম্পূর্ণ প্রজেক্ট — আগেরটা মুছে নতুনটা বসে।
+#     "mode": "patch" (বা শুধু কিছু ফাইল থাকলে) সেটি আগের প্রজেক্টের ওপর বসে — শুধু নতুন/বদলানো ফাইল যোগ হয়।
+#     বাদ দিতে চাইলে জিপে  .remove-files  নামে ফাইল রাখুন (প্রতি লাইনে একটি পথ)।
+#   • নতুন ফিচার/ট্যাব/প্যাড/ডিজাইন যা-ই জিপে থাকুক, সেটি সব বিল্ডে ঢোকে। প্রতিবার নিচের ধাপগুলো চলে:
+#       - ফিচার-তালিকা (features.json) নতুন করে বানানো ও আগের রিলিজের সাথে মিলিয়ে "নতুন/বাদ" দেখানো (Job Summary-তে)
+#       - নতুন প্যাড (www/index.html-এর PADS তালিকায়) থাকলে তার লোগো, উইজেট ক্লাস, উইজেট XML, নাম নিজে বানানো
+#         → অর্থাৎ প্রতিটি প্যাডের নিজস্ব হোম-স্ক্রিন উইজেট সবসময় থাকবে
+#       - android-overlay/modules/<নাম>/ ফোল্ডার থাকলে নতুন নেটিভ মডিউল (কোড, রিসোর্স, ম্যানিফেস্ট, অনুমতি,
+#         ডিপেন্ডেন্সি) নিজে জোড়া লাগানো
+#
+# ■ এই ওয়ার্কফ্লো যে ফিচারগুলো নিশ্চিত করে (জিপের কোড + patch-android.mjs মিলে)
+#   প্যাড: ব্যক্তিগত · ক্যালকুলেটর (টাকা গণনা + স্থায়ী সংখ্যার সারি) · ব্যবসায়ী · নোট · ঔষধ · কী-ফ্লো ·
+#          দিনপঞ্জি · জোনাকি (AI) · ইয়ার-ফ্লো (অডিও/স্ক্রিন রেকর্ডার) ·
+#          ওমনি-ফাইন্ডার (Samsung-Finder ধাঁচের সার্চ: ফোনের অ্যাপ/সেটিংস/কন্টাক্ট/ফাইল/মেসেজ/কল/ক্যালেন্ডার/ব্রাউজার-ইতিহাস
+#          লাইভ খোঁজে, না পেলে অনলাইন; ইন-অ্যাপ ব্রাউজার; QR, টর্চ, ছবি-সার্চ; সার্চ-বার উইজেট)
+#   উইজেট: প্রতিটি প্যাডের উইজেট + লম্বা সব-প্যাড উইজেট + ওমনি-ফাইন্ডারের সার্চ-বার উইজেট (টাইপ/ক্যামেরা/ভয়েস) + লঞ্চার-শর্টকাট।
+#          অ্যাপের সেটিংস → "হোম-স্ক্রিন উইজেট" থেকে এবং ফোনের নিজস্ব উইজেট-মেনু থেকে — দুই পথেই বসানো যায়।
+#   অনুমতি: নোটিফিকেশন, ঠিক-সময়ের অ্যালার্ম, ব্যাটারি, মাইক, কন্টাক্ট, কল লগ, ফোনের অবস্থা, এসএমএস, ক্যালেন্ডার,
+#          মিডিয়া/ফাইল, ওভারলে, ফোরগ্রাউন্ড সার্ভিস (মাইক/স্ক্রিন রেকর্ড), অ্যাক্সেসিবিলিটি, অটোফিল —
+#          সব ম্যানিফেস্টে বসে; অ্যাপের সেটিংস → "অনুমতি কেন্দ্র" থেকে এক জায়গায় দেওয়া যায়।
+#   রেকর্ডার: অটো কল রেকর্ড (ডিফল্ট চালু; রিসিভ করামাত্র শুরু, কাটামাত্র শেষ; রিবুটের পর নিজে চালু) + ভয়েস/স্ক্রিন রেকর্ড → ফোনের স্টোরেজে (Music/EarFlow, Movies/EarFlow); কোড-ব্যাকআপে নয়,
+#          কিন্তু ফোন-স্টোরেজ/শেয়ার/ড্রাইভ ব্যাকআপে ZIP-এ সব রেকর্ডিং যায়।
+#   কী-ফ্লো: অটোফিল সার্ভিস, শক্তিশালী পাসওয়ার্ড সাজেশন, নতুন পাসওয়ার্ড সেভ (অনুমতি নিয়ে), ভল্টে অটো যোগ।
+#   আইকন: অ্যাপের কোথাও ইমোজি নেই — সব ইমোজি নিজস্ব রঙিন আইকনে বদলে যায় (jicons.js)।
+#   জোনাকি: কথোপকথন-মোডে জোনাকিদের নিজেদের কথা বন্ধ, উত্তরে "পড়ে শোনান" স্পিকার-বাটন, মিষ্টি মানুষি কণ্ঠ।
+#
+# ■ টুলস: Node, Java ২১ ও Android SDK রানারে আগে থেকেই আছে — আলাদা setup-অ্যাকশন লাগে না (deprecated সতর্কতাও এড়ানো যায়)।
+#
+# ■ সাইনিং: রিপোজিটরি Secrets-এ KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD দিলে সেটি ব্যবহার হয়;
+#   না দিলে জিপের keystore/jonaki-release.jks (না থাকলে নতুন তৈরি — তখন আগের ইনস্টল-করা অ্যাপ আপডেট না-ও হতে পারে)।
+#
+# ■ সমস্যা হলে: লাল ❌ ধাপের লেখাটি পাঠান। "জিপ খোঁজা" ধাপে কী পেল/কী করল, Job Summary-তে লেখা থাকে।
+
+name: ফ্লো-বক্স APK বিল্ড (জিপ থেকে)
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - '**.zip'
+      - '.github/workflows/**'
+  workflow_dispatch:
+    inputs:
+      zip_name:
+        description: 'শুধু এই জিপটি ব্যবহার করুন (ফাঁকা রাখলে সব জিপ ক্রমে)'
+        required: false
+        default: ''
+      build_all:
+        description: 'সব প্যাডের আলাদা APK-ও বানাবেন? (না দিলে শুধু ১টি পূর্ণ অ্যাপ)'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ───────────── ০) কোন APK বানানো হবে ঠিক করা ─────────────
+  # জিপ আপলোড (push) হলে: শুধু ১টি স্বয়ংসম্পূর্ণ পূর্ণ অ্যাপ (দ্রুত, ~১৫–২৫ মিনিট)।
+  # Actions → Run workflow → "সব প্যাডের আলাদা APK" টিক দিলে: পূর্ণ অ্যাপ + ১৮টি প্যাড-অ্যাপ।
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      pads: ${{ steps.p.outputs.pads }}
+    steps:
+      - id: p
+        run: |
+          if [ "${{ github.event.inputs.build_all }}" = "true" ]; then
+            echo 'pads=["full","calc","biz","pk","nt","med","kf","cal","jf","ear","omni","cf","tbell","chithi","cflow","hair","files","browser","qt"]' >> "$GITHUB_OUTPUT"
+          else
+            echo 'pads=["full"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: plan
+    name: APK (${{ matrix.pad }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # full = পূর্ণ ফ্লো-বক্স (সব প্যাড একসাথে); "সব প্যাড" বাছলে বাকিগুলো প্রতিটি প্যাডের আলাদা অ্যাপ।
+    # একটি প্যাডের বিল্ড ব্যর্থ হলেও বাকিগুলো চলে।
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        pad: ${{ fromJSON(needs.plan.outputs.pads) }}
+    env:
+      PAD_ID: ${{ matrix.pad }}
+      GH_REPO: ${{ github.repository }}
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        working-directory: calcu-app
+
+    steps:
+      - name: কোড নামানো (সব ইতিহাসসহ — জিপের আপলোড-ক্রম জানতে)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # ───────────── ১) জিপ খোঁজা → খোলা → সাজানো ─────────────
+      - name: জিপ খোঁজা, খোলা ও ফাইল সাজানো
+        working-directory: .
+        env:
+          ONLY_ZIP: ${{ github.event.inputs.zip_name }}
+        run: |
+          python3 - <<'PY'
+          import os, sys, json, glob, shutil, zipfile, subprocess, tempfile
+
+          DEST = "calcu-app"
+          SUM = open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a", encoding="utf-8")
+          def say(t=""):
+              print(t); SUM.write(t + "\n")
+          def err(t):
+              print("::error::" + t); SUM.write("❌ " + t + "\n")
+
+          # --- জিপ খোঁজা ---
+          tracked = subprocess.run(["git", "ls-files", "*.zip", "**/*.zip"], capture_output=True, text=True).stdout.split("\n")
+          zips = {z for z in tracked if z.strip()}
+          zips |= set(glob.glob("*.zip")) | set(glob.glob("**/*.zip", recursive=True))
+          zips = [z for z in zips if "node_modules" not in z and not z.startswith(DEST + "/") and os.path.isfile(z)]
+          only = (os.environ.get("ONLY_ZIP") or "").strip()
+          if only:
+              zips = [z for z in zips if os.path.basename(z) == os.path.basename(only)]
+          if not zips:
+              err("কোনো .zip ফাইল পাওয়া যায়নি। প্রজেক্টের জিপ ফাইলটি রিপোজিটরির মূল ফোল্ডারে আপলোড করুন, তারপর আবার চালান।")
+              sys.exit(1)
+          def when(z):
+              r = subprocess.run(["git", "log", "-1", "--format=%ct", "--", z], capture_output=True, text=True).stdout.strip()
+              return int(r) if r.isdigit() else int(os.path.getmtime(z))
+          zips.sort(key=lambda z: (when(z), z))
+          say("## 📦 জিপ ফাইল (পুরোনো → নতুন ক্রমে)")
+          for z in zips: say(f"- `{z}` ({os.path.getsize(z)//1024} KB)")
+
+          # --- প্রজেক্ট-রুট খোঁজা ---
+          def find_root(base):
+              full = []; part = []
+              for r, d, f in os.walk(base):
+                  if "__MACOSX" in r or "node_modules" in r or "/.git" in r: continue
+                  if "capacitor.config.json" in f and os.path.exists(os.path.join(r, "www", "index.html")): full.append(r)
+                  elif any(x in d for x in ("www", "android-overlay", "scripts")) and "android-overlay" not in r: part.append(r)
+              key = lambda p: p.count(os.sep)
+              if full: return sorted(full, key=key)[0], True
+              if part: return sorted(part, key=key)[0], False
+              return base, False
+
+          def read_info(base, root):
+              for cand in (os.path.join(root, "ZIP-INFO.json"), os.path.join(base, "ZIP-INFO.json")):
+                  if os.path.exists(cand):
+                      try: return json.load(open(cand, encoding="utf-8"))
+                      except Exception: pass
+              return {}
+
+          def copy_tree(src, dst):
+              for r, d, f in os.walk(src):
+                  d[:] = [x for x in d if x not in ("__MACOSX", ".git", "node_modules", ".github")]
+                  rel = os.path.relpath(r, src)
+                  os.makedirs(os.path.join(dst, rel), exist_ok=True)
+                  for x in f:
+                      if x == ".DS_Store": continue
+                      shutil.copy2(os.path.join(r, x), os.path.join(dst, rel, x))
+
+          if os.path.exists(DEST): shutil.rmtree(DEST)
+          os.makedirs(DEST)
+          say("\n## 🧩 সাজানোর ধাপ")
+          for z in zips:
+              tmp = tempfile.mkdtemp()
+              try:
+                  with zipfile.ZipFile(z) as zf: zf.extractall(tmp)
+              except Exception as e:
+                  err(f"{z} খোলা যায়নি: {e}"); continue
+              root, looks_full = find_root(tmp)
+              info = read_info(tmp, root)
+              mode = (info.get("mode") or ("full" if looks_full else "patch")).lower()
+              if mode == "full":
+                  shutil.rmtree(DEST); os.makedirs(DEST)
+                  say(f"- `{z}` → **সম্পূর্ণ প্রজেক্ট** (আগেরটা বদলে নতুনটা বসল) — রুট: `{os.path.relpath(root, tmp)}`")
+              else:
+                  say(f"- `{z}` → **প্যাচ** (আগের ওপর নতুন/বদলানো ফাইল যোগ) — রুট: `{os.path.relpath(root, tmp)}`")
+              copy_tree(root, DEST)
+              rm = os.path.join(root, ".remove-files")
+              if os.path.exists(rm):
+                  for line in open(rm, encoding="utf-8").read().splitlines():
+                      line = line.strip()
+                      if not line or line.startswith("#") or ".." in line: continue
+                      t = os.path.join(DEST, line)
+                      if os.path.isdir(t): shutil.rmtree(t, ignore_errors=True)
+                      elif os.path.exists(t): os.remove(t)
+                      say(f"  - বাদ দেওয়া হলো: `{line}`")
+              shutil.rmtree(tmp, ignore_errors=True)
+
+          # পুরোনো জেনারেট-হওয়া ফোল্ডার থাকলে মুছে ফেলা (cap add নতুন করে বানাবে)
+          for junk in ("android", "node_modules", "dist", "app.tar.xz"):
+              p = os.path.join(DEST, junk)
+              if os.path.isdir(p): shutil.rmtree(p, ignore_errors=True)
+              elif os.path.exists(p): os.remove(p)
+
+          # --- আবশ্যক ফাইল যাচাই ---
+          need = ["package.json", "capacitor.config.json", "www/index.html", "scripts/patch-android.mjs",
+                  "scripts/make-icons.py", "scripts/check-www.mjs", "resources/logo.png", "android-overlay/java"]
+          miss = [n for n in need if not os.path.exists(os.path.join(DEST, n))]
+          if miss:
+              err("জিপে এই আবশ্যক ফাইল/ফোল্ডার পাওয়া যায়নি: " + ", ".join(miss) +
+                  " — পুরো প্রজেক্টের জিপটি আপলোড করুন (ZIP-INFO.json-এ mode: full)।")
+              sys.exit(1)
+          # সাইনিং কী না থাকলে নতুন বানানো
+          ks = os.path.join(DEST, "keystore", "jonaki-release.jks")
+          if not os.path.exists(ks):
+              os.makedirs(os.path.dirname(ks), exist_ok=True)
+              subprocess.run(["keytool", "-genkeypair", "-keystore", ks, "-storepass", "jonaki-release", "-keypass", "jonaki-release",
+                              "-alias", "jonaki", "-keyalg", "RSA", "-keysize", "2048", "-validity", "36500",
+                              "-dname", "CN=Calcu-Flow, O=Jonaki, C=BD"], check=True)
+              say("\n⚠️ জিপে সাইনিং-কী ছিল না — নতুন একটি তৈরি হলো। আগে অন্য কী দিয়ে ইনস্টল করা থাকলে আগে সেটি আনইনস্টল করে ইনস্টল করুন।")
+          say("\n✅ ফাইল সাজানো শেষ — প্রজেক্ট এখন `calcu-app/` ফোল্ডারে।")
+          PY
+
+      # ───────────── ২) টুলস ─────────────
+      - name: টুলস প্রস্তুত (রানারে আগে থেকেই থাকা Node, Java ২১, Android SDK)
+        run: |
+          JH="${JAVA_HOME_21_X64:-$JAVA_HOME}"
+          echo "JAVA_HOME=$JH" >> "$GITHUB_ENV"
+          echo "$JH/bin" >> "$GITHUB_PATH"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          # লাইসেন্স গ্রহণ (Gradle নিজে দরকারি SDK অংশ নামাতে পারে)
+          ( yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 ) || true
+          echo "— সংস্করণ —"; "$JH/bin/java" -version 2>&1 | head -n 1; node -v; npm -v
+          echo "Android SDK: $SDK"; ls "$SDK/platforms" 2>/dev/null | tr '\n' ' '; echo
+          NM=$(node -v | sed 's/v\([0-9]*\).*/\1/')
+          if [ "$NM" -lt 20 ]; then echo "::warning::Node $NM পুরোনো — Capacitor ৭-এর জন্য Node ২০+ দরকার"; fi
+
+      # ───────────── ৩) ফিচার স্ক্যান, নতুন প্যাডের উইজেট নিজে বানানো, আইকন ─────────────
+      - name: ছবি-টুল (Pillow + NumPy) ইনস্টল
+        run: pip install pillow numpy --break-system-packages -q || pip install pillow numpy -q
+
+      - name: নতুন প্যাডের লোগো ও উইজেট নিজে-নিজে বানানো
+        run: node scripts/autowire-pads.mjs
+
+      - name: অ্যাপ-আইকন, স্প্ল্যাশ ও লোগো বানানো
+        run: python3 scripts/make-icons.py
+
+      - name: ওয়েব-ফাইল যাচাই (সব স্ক্রিপ্টের সিনট্যাক্স)
+        run: node scripts/check-www.mjs
+
+      - name: ফিচার-তালিকা তৈরি ও আগের রিলিজের সাথে মেলানো
+        run: |
+          node scripts/inventory.mjs --out features.json
+          mkdir -p prev
+          PREV_TAG=$(gh release list -R "$GITHUB_REPOSITORY" --limit 1 --json tagName -q '.[0].tagName' 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then gh release download "$PREV_TAG" -R "$GITHUB_REPOSITORY" -p features.json -D prev --clobber 2>/dev/null || true; fi
+          python3 - <<'PY'
+          import json, os
+          cur = json.load(open("features.json", encoding="utf-8"))
+          out = open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a", encoding="utf-8")
+          def w(t=""): print(t); out.write(t + "\n")
+          w("## 🧭 এই বিল্ডের ফিচার-তালিকা")
+          w("- **প্যাড (" + str(len(cur["pads"])) + "):** " + ", ".join(p["label"] for p in cur["pads"]))
+          w("- **ওমনি-ফাইন্ডার টুল:** " + str(len(cur["omniTools"])) + "টি")
+          w("- **অনুমতি:** " + str(len(cur["permissions"])) + "টি")
+          w("- **ফিচার:** " + ", ".join(cur["features"]))
+          if cur["nativeModules"]["extraModules"]: w("- **অতিরিক্ত নেটিভ মডিউল:** " + ", ".join(cur["nativeModules"]["extraModules"]))
+          pp = "prev/features.json"
+          if os.path.exists(pp):
+              old = json.load(open(pp, encoding="utf-8"))
+              def ids(x, k): return {i.get("id") if isinstance(i, dict) else i for i in x.get(k, [])}
+              for k, nm in (("pads", "প্যাড"), ("omniTools", "ওমনি-টুল"), ("permissions", "অনুমতি"), ("features", "ফিচার")):
+                  a, b = ids(cur, k), ids(old, k)
+                  if a - b: w(f"- 🆕 নতুন {nm}: " + ", ".join(sorted(a - b)))
+                  if b - a: w(f"- ➖ বাদ গেছে {nm}: " + ", ".join(sorted(b - a)))
+          else:
+              w("- (আগের রিলিজ নেই — তুলনা বাদ)")
+          PY
+
+      # ───────────── ৪) Android প্রজেক্ট তৈরি ও প্যাচ ─────────────
+      - name: স্বয়ংসম্পূর্ণ প্যাড-অ্যাপের আইডি ও নাম বসানো
+        if: matrix.pad != 'full'
+        run: node scripts/pad-variant.mjs
+
+      - name: Gradle ও npm ক্যাশ (১৯টি বিল্ড দ্রুত করতে — দ্বিতীয়বার থেকে ডিপেন্ডেন্সি আর নামে না)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.npm
+          key: deps-${{ hashFiles('calcu-app/package.json') }}
+          restore-keys: |
+            deps-
+
+      - name: npm প্যাকেজ ইনস্টল
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Android প্রজেক্ট তৈরি (Capacitor)
+        run: npx cap add android
+
+      - name: সাইনিং কী (সিক্রেট থাকলে সেটা, নইলে জিপের কী)
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KS_KEYPASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "JN_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "JN_STORE_PASS=$KS_PASS" >> "$GITHUB_ENV"
+            echo "JN_KEY_ALIAS=${KS_ALIAS:-jonaki}" >> "$GITHUB_ENV"
+            echo "JN_KEY_PASS=${KS_KEYPASS:-$KS_PASS}" >> "$GITHUB_ENV"
+            echo "নিজের সিক্রেট কী ব্যবহার হচ্ছে"
+          else
+            echo "জিপের keystore/jonaki-release.jks ব্যবহার হচ্ছে"
+          fi
+
+      - name: নেটিভ কোড, অনুমতি, উইজেট, মডিউল ও আইকন বসানো
+        run: node scripts/patch-android.mjs
+
+      - name: ছবি ক্ষতিহীনভাবে ছোট করা (APK-র সাইজ কমে; মান একই)
+        continue-on-error: true
+        run: python3 scripts/optimize-res.py android/app/src/main/res
+
+      - name: ওয়েব ফাইল সিঙ্ক
+        run: npx cap sync android
+
+      # ───────────── ৫) বিল্ড ─────────────
+      - name: APK বিল্ড (release, সাইন করা)
+        working-directory: calcu-app/android
+        run: |
+          set -o pipefail
+          chmod +x ./gradlew
+          for i in 1 2 3; do
+            ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/gradle.log" && break
+            if [ "$i" = "3" ] || ! grep -q "429\|Could not resolve\|Could not GET" "$GITHUB_WORKSPACE/gradle.log"; then exit 1; fi
+            echo "নেটওয়ার্ক/Maven সমস্যা — ৬০ সেকেন্ড পরে আবার চেষ্টা ($i)"; sleep 60
+          done
+
+      - name: ব্যর্থ হলে মূল ত্রুটি Summary-তে দেখানো
+        if: failure()
+        working-directory: .
+        run: |
+          if [ -f gradle.log ]; then
+            { echo '## ❌ বিল্ড ব্যর্থ — মূল ত্রুটি'; echo '```';
+              grep -E "^[0-9T:.Z-]* *e: |error:|What went wrong|Execution failed|Unresolved reference|AAPT|Manifest merger|Could not resolve" gradle.log | sed -E 's#file:///home/runner/work/[^/]*/[^/]*/##' | cut -c1-300 | head -40
+              echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # ───────────── ৬) যাচাই: সব উইজেট/অনুমতি/সার্ভিস সত্যিই APK-তে ঢুকেছে কিনা ─────────────
+      - name: মার্জ-করা ম্যানিফেস্টে উইজেট, অনুমতি ও সার্ভিস যাচাই
+        run: |
+          MM=$(find android/app/build/intermediates -path '*release*' -name AndroidManifest.xml 2>/dev/null | grep -i merged_manifest | head -n 1)
+          [ -z "$MM" ] && MM=$(find android/app/build/intermediates -name AndroidManifest.xml 2>/dev/null | grep -i release | head -n 1)
+          echo "ম্যানিফেস্ট: $MM"
+          { echo '## 🔍 APK-এর ম্যানিফেস্ট যাচাই'; echo '```'; node scripts/verify-build.mjs "$MM" features.json; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: APK এর নাম ঠিক করা
+        run: |
+          APK=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          test -n "$APK" || { echo "APK পাওয়া যায়নি"; exit 1; }
+          mkdir -p dist
+          if [ "$PAD_ID" = "full" ]; then
+            cp "$APK" "dist/CalcuFlow-${VERSION_NAME}.apk"
+            cp features.json dist/features.json
+          else
+            cp "$APK" "dist/CalcuFlow-${PAD_ID}.apk"
+          fi
+          ls -la dist
+
+      - name: APK আপলোড (পরের ধাপে একসাথে রিলিজ হবে)
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.pad }}
+          path: |
+            calcu-app/dist/*.apk
+            calcu-app/dist/features.json
+          retention-days: 90
+          if-no-files-found: error
+
+  # ───────────── ৭) সব APK একসাথে একটি Release-এ ─────────────
+  release:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
+    steps:
+      - name: সব APK নামানো
+        uses: actions/download-artifact@v4
+        with:
+          pattern: apk-*
+          merge-multiple: true
+          path: dist
+
+      - name: রিলিজের বিবরণ লেখা
+        run: |
+          mkdir -p dist
+          ls -la dist
+          test -f "dist/CalcuFlow-${VERSION_NAME}.apk" || { echo "::error::পূর্ণ অ্যাপের APK তৈরি হয়নি — রিলিজ হবে না"; exit 1; }
+          python3 - <<'PY'
+          import json, os
+          f = json.load(open("dist/features.json", encoding="utf-8"))
+          L = ["ফ্লো-বক্স (জোনাকি) Android APK — বিল্ড #" + os.environ.get("VERSION_CODE", ""), "",
+               "নিচের `CalcuFlow-1.0.*.apk` পুরো অ্যাপ। `CalcuFlow-<প্যাড>.apk` ফাইলগুলো প্রতিটি প্যাডের স্বয়ংসম্পূর্ণ অ্যাপ — অ্যাপের ফ্লো-বক্স প্যাড থেকেই নামে ও ইনস্টল হয়।", "",
+               "**প্যাড:** " + ", ".join(p["label"] for p in f["pads"]), "",
+               "**হোম-স্ক্রিন উইজেট:** প্রতিটি প্যাডের উইজেট, লম্বা সব-প্যাড উইজেট ও ওমনি-ফাইন্ডারের সার্চ-উইজেট (অ্যাপের সেটিংস থেকেও বসানো যায়)।", "",
+               "**ফিচার:** " + ", ".join(f["features"])]
+          open("release-body.md", "w", encoding="utf-8").write("\n".join(L))
+          PY
+
+      - name: GitHub Release তৈরি (প্যাড-অ্যাপগুলো এখান থেকেই অ্যাপের ভেতর নামবে)
+        run: |
+          # একই নম্বরে আগের রিলিজ থাকলে (পুনরায় চালালে) মুছে নতুন করে বানানো
+          gh release delete "build-${{ github.run_number }}" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "build-${{ github.run_number }}" dist/*.apk dist/features.json \
+            -R "$GITHUB_REPOSITORY" --title "ফ্লো-বক্স ${VERSION_NAME}" --notes-file release-body.md
